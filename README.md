@@ -4,7 +4,7 @@
 
 ![S-07 収容違反 タイトル画面](screenshots/cover-ja.jpg)
 
-## ▶ [予告編を見る](https://www.youtube.com/watch?v=I3VGnjJkjeE)
+## ▶ [DEMO動画を見る](https://www.youtube.com/watch?v=I3VGnjJkjeE)
 ## ▶ [ブラウザで今すぐプレイ](https://naokyan2nd.github.io/MoonBaseEscape/)
 
 > **https://naokyan2nd.github.io/MoonBaseEscape/**<br>
