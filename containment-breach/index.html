@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>S-07 收容失效</title>
+  <meta name="description" content="Ground-control horror game: command astronauts aboard a station on the lunar surface over a delayed radio link. Commands are understood by an in-browser LLM.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Share+Tech+Mono&family=VT323&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Courier+Prime:wght@400;700&family=Noto+Serif+SC:wght@500;700;900&family=Noto+Serif+JP:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-plate">TRANQUILITY-7 <b>GROUND CONTROL</b></div>
+        <div class="brand-sub" data-i18n="hdr.brand"></div>
+      </div>
+      <div id="alert" class="alert"></div>
+      <div class="readouts">
+        <div class="gauge"><label data-i18n="hdr.gate"></label><span id="gate-val" class="lcd">100%</span></div>
+        <div class="gauge"><label data-i18n="hdr.delay"></label><span id="delay-val" class="lcd">2.5s</span></div>
+        <div class="gauge"><label id="timer-label"></label><span id="timer" class="lcd">06:00</span></div>
+      </div>
+      <button id="ai-pill" class="ai-pill" data-i18n-title="hdr.pillTitle"><span class="dot"></span><span class="key">PARSER</span><span class="txt"></span></button>
+      <div class="tools">
+        <button id="btn-sound" class="hwkey" data-i18n-title="hdr.sound"><i></i>SND</button>
+        <button id="btn-voice" class="hwkey" data-i18n-title="hdr.voice"><i></i>VOX</button>
+        <button id="btn-pause" class="hwkey" data-i18n-title="hdr.pause"><i></i><span>PAUSE</span></button>
+      </div>
+    </header>
+    <!-- 系统通告条：警报、地面控制中心的通知 -->
+    <div id="ticker" class="ticker"><span class="plate">STATUS</span><span id="ticker-text"></span></div>
+
+    <main id="console">
+      <section id="left">
+        <div id="monitor-box">
+          <div id="monitor">
+            <canvas id="screen"></canvas>
+            <div class="glare"></div>
+            <div class="mon-hw" aria-hidden="true"><i class="led"></i><span class="knob"></span><span class="knob"></span></div>
+          </div>
+        </div>
+        <!-- 对话框：宇航员的无线电对白（不再画在监控画面里） -->
+        <div id="dialog" class="dialog">
+          <div class="dl-screen">
+            <div id="dl-lines"></div>
+            <div id="dl-idle" class="dl-idle" data-i18n="dlg.idle"></div>
+          </div>
+        </div>
+        <form id="intercom" autocomplete="off">
+          <div class="grille" aria-hidden="true"></div>
+          <div class="ic-body">
+          <div class="ic-head">
+            <span class="plate"><span class="mic"></span>UPLINK</span>
+            <span class="ic-target"><b id="ic-cam">CAM-01</b> <span id="ic-room"></span></span>
+            <span id="ic-delay" class="ic-delay"></span>
+            <span id="ic-busy" class="ic-busy hidden"></span>
+            <span id="ic-people" class="ic-people"></span>
+          </div>
+          <div class="ic-row">
+            <label class="ic-field"><span class="prompt">&gt;</span><input id="cmd" maxlength="140" data-i18n-ph="ic.ph" spellcheck="false"></label>
+            <button type="submit" id="send"><i></i><span data-i18n="ic.send"></span></button>
+          </div>
+          <div class="ic-hint" data-i18n-html="ic.hint"></div>
+          </div>
+        </form>
+      </section>
+
+      <aside id="right">
+        <div class="unit cams-unit">
+          <div class="unit-head"><span class="plate">CCTV</span><h3>8 × FEED</h3></div>
+          <div id="cams"></div>
+        </div>
+        <div class="unit map-panel">
+          <div class="unit-head"><span class="plate">STN-MAP</span><h3 data-i18n="map.title"></h3><small data-i18n="map.sub"></small></div>
+          <div class="map-wrap"><canvas id="map"></canvas></div>
+        </div>
+        <div class="unit">
+          <div class="unit-head"><span class="plate">CREW</span><h3 data-i18n="roster.title"></h3></div>
+          <div id="roster"></div>
+        </div>
+      </aside>
+
+      <!-- 左侧信息栏：值班 / 任务在上，通讯记录在下 -->
+      <section id="side">
+        <div class="unit obj-panel">
+          <div class="unit-head"><span class="plate">DUTY</span><h3 id="obj-title"></h3></div>
+          <ul id="obj-list"></ul>
+          <div id="obj-ex" class="obj-ex hidden"></div>
+          <div id="obj-tip" class="obj-tip hidden"></div>
+        </div>
+        <section id="log-wrap" class="unit">
+          <div class="unit-head"><span class="plate">COMMS</span><h3 data-i18n="log.title"></h3><small id="parse-stat"></small></div>
+          <div id="log"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- 标题菜单 / 设置 -->
+  <div id="title" class="overlay title-screen">
+    <div class="sky"><canvas id="moon-canvas"></canvas></div>
+    <div class="title-inner">
+      <div class="logo">
+        <div class="t-code">TRANQUILITY-7 // MARE TRANQUILLITATIS 0.7N 23.5E // INCIDENT 1026-2341</div>
+        <h1 data-i18n-html="title.h1"></h1>
+        <p class="tagline" data-i18n="title.tagline"></p>
+      </div>
+
+      <nav id="menu-main" class="menu">
+        <button id="btn-start" class="mi" data-i18n="btn.start"></button>
+        <button id="btn-resume" class="mi hidden" data-i18n="btn.resume"></button>
+        <button id="btn-skip" class="mi" data-i18n="btn.skip"></button>
+        <button class="mi" data-page="briefing" data-i18n="menu.briefing"></button>
+        <button class="mi" data-page="settings" data-i18n="menu.settings"></button>
+        <button id="btn-lang" class="mi"><span data-i18n="menu.lang"></span><em id="lang-name"></em></button>
+      </nav>
+
+      <section id="page-briefing" class="page memo hidden">
+        <div class="page-head"><span class="plate">BRIEFING</span><h2 data-i18n="menu.briefing"></h2></div>
+        <div class="page-body">
+          <p class="t-story" data-i18n-html="title.story"></p>
+          <div class="howto" data-i18n-html="title.howto"></div>
+        </div>
+        <button class="mi back" data-i18n="menu.back"></button>
+      </section>
+
+      <section id="page-settings" class="page hidden">
+        <div class="page-head"><span class="plate">CONFIG</span><h2 data-i18n="title.engine"></h2></div>
+        <div class="page-body">
+          <label class="opt"><input type="radio" name="backend" value="webllm"><span data-i18n-html="title.webllm"></span><em id="gpu-note"></em></label>
+          <div class="sub" data-for="webllm">
+            <select id="model-select"></select>
+            <p class="note" data-i18n="title.webllmNote"></p>
+          </div>
+          <label class="opt"><input type="radio" name="backend" value="openai"><span data-i18n-html="title.openai"></span></label>
+          <div class="sub" data-for="openai">
+            <div class="row"><span data-i18n="title.url"></span><input id="endpoint" value="http://localhost:11434/v1"></div>
+            <div class="row"><span data-i18n="title.model"></span><input id="api-model" value="qwen2.5:7b"></div>
+            <p class="note" data-i18n-html="title.ollamaNote"></p>
+          </div>
+          <label class="opt"><input type="radio" name="backend" value="rules"><span data-i18n-html="title.rules"></span></label>
+          <div id="load-box" class="load-box">
+            <div class="bar"><i id="load-bar"></i></div>
+            <div id="load-text" class="load-text"></div>
+            <button id="btn-load" class="hwbtn"></button>
+          </div>
+          <p class="note delay-note" data-i18n-html="title.delayNote"></p>
+          <label class="chk"><input type="checkbox" id="opt-voice" checked><span data-i18n="title.optVoice"></span></label>
+          <label class="chk"><input type="checkbox" id="opt-debug"><span data-i18n="title.optDebug"></span></label>
+          <p class="note" data-i18n="title.foot"></p>
+        </div>
+        <button class="mi back" data-i18n="menu.back"></button>
+      </section>
+
+      <div class="t-foot">BUILD 0.4 · WEBLLM / WEBGPU · <span data-i18n="hdr.brand"></span></div>
+    </div>
+  </div>
+
+  <!-- 结局：地面控制中心针式打印机打出来的事故报告 -->
+  <div id="ending" class="overlay hidden">
+    <div class="report-wrap">
+      <div class="printer-slot" aria-hidden="true"></div>
+      <article id="report" class="report">
+        <header class="rp-head">
+          <div class="rp-org" data-i18n="rp.org"></div>
+          <div class="rp-title" data-i18n="rp.title"></div>
+          <div class="rp-meta"><span id="rp-no"></span><span id="rp-date"></span><span class="rp-class" data-i18n="rp.class"></span></div>
+        </header>
+        <div id="end-code" class="rp-code"></div>
+        <table id="rp-fields" class="rp-fields"></table>
+        <section class="rp-sum">
+          <h4 data-i18n="rp.summary"></h4>
+          <p id="end-text"></p>
+        </section>
+        <footer class="rp-sign">
+          <div><span data-i18n="rp.signOp"></span><i></i></div>
+          <div><span data-i18n="rp.signChief"></span><i></i></div>
+        </footer>
+        <div id="rp-stamp" class="stamp"></div>
+      </article>
+      <div class="rp-actions">
+        <button id="btn-retry" class="hwkey big" data-i18n="btn.retry"></button>
+        <button id="btn-menu" class="hwkey big" data-i18n="btn.menu"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="paused" class="hidden"><b>PAUSE</b><span data-i18n="hdr.paused"></span></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
